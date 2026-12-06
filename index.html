@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Figura · 导入模型看三视图</title>
+<style>
+  :root{
+    --ink:#171c1b; --ink-2:#3c4442; --ink-3:#7c8481;
+    --paper:#fdfcf6; --line:#d9d7cc; --accent:#3f5ad1;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--paper);color:var(--ink);
+    font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+  body{display:flex;flex-direction:column;overflow:hidden}
+
+  header{display:flex;align-items:center;justify-content:space-between;
+    padding:10px 16px;border-bottom:1px solid var(--line);background:var(--paper)}
+  .brand{display:flex;align-items:center;gap:10px}
+  .brand b{font-size:13px;letter-spacing:.16em;font-weight:600}
+  .brand span{font-size:10.5px;color:var(--ink-3);letter-spacing:.12em}
+  .tools{display:flex;gap:8px;align-items:center}
+  button{font-family:inherit;font-size:11.5px;padding:6px 12px;border:1px solid var(--line);
+    background:#fff;color:var(--ink);cursor:pointer;letter-spacing:.06em}
+  button:hover{border-color:var(--ink)}
+  button.primary{background:var(--ink);color:#fafaf5;border-color:var(--ink)}
+  button.primary:hover{background:#2a3230}
+
+  main{flex:1;display:flex;min-height:0}
+  #stage{flex:1;position:relative;min-width:0}
+  #view{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .labels{position:absolute;inset:0;pointer-events:none}
+  .labels div{position:absolute;font-size:10.5px;letter-spacing:.14em;color:var(--ink-3);
+    background:rgba(253,252,246,.86);padding:2px 6px}
+  .l-front{left:14px;top:12px}
+  .l-top{left:14px;top:50%}
+  .l-left{left:50%;top:12px}
+  .l-free{left:50%;top:50%}
+
+  aside{width:230px;border-left:1px solid var(--line);padding:14px;display:flex;
+    flex-direction:column;gap:12px;overflow:auto;background:var(--paper)}
+  aside h3{margin:0;font-size:9.5px;letter-spacing:.24em;color:var(--ink-3);font-weight:500}
+  #drop{border:1px dashed var(--line);padding:18px 10px;text-align:center;font-size:11px;
+    color:var(--ink-3);line-height:1.7;cursor:pointer;background:#fff}
+  #drop.on{border-color:var(--accent);color:var(--accent)}
+  #meta{font-size:11px;line-height:1.7;color:var(--ink-2);white-space:pre-wrap}
+  .row{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink-2)}
+  input[type=range]{flex:1}
+
+  #hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    text-align:center;font-size:12px;line-height:1.9;color:var(--ink-3);pointer-events:none}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <b>FIGURA</b>
+    <span>导入模型 · 看三视图</span>
+  </div>
+  <div class="tools">
+    <button id="open">打开模型</button>
+    <button id="demo">示例</button>
+    <button id="png">导出 PNG</button>
+    <button id="clear">清空</button>
+  </div>
+</header>
+
+<main>
+  <div id="stage">
+    <canvas id="view"></canvas>
+    <div class="labels">
+      <div class="l-front">主视图</div>
+      <div class="l-top">俯视图</div>
+      <div class="l-left">左视图</div>
+      <div class="l-free">自由视角</div>
+    </div>
+    <div id="hint">拖一个 STL / OBJ 文件到这里<br>或者点右上角「打开模型」</div>
+  </div>
+
+  <aside>
+    <h3>模型信息</h3>
+    <div id="meta">还没有导入</div>
+
+    <h3>显示</h3>
+    <label class="row"><input type="checkbox" id="showEdges" checked>显示轮廓线</label>
+    <label class="row"><input type="checkbox" id="showFill" checked>实体填充</label>
+    <label class="row">线宽 <input type="range" id="edgeW" min="1" max="3" step="0.5" value="1.4"></label>
+    <label class="row">视角 <input type="range" id="freeAngle" min="0" max="360" step="1" value="35"></label>
+
+    <h3>说明</h3>
+    <div style="font-size:10.5px;line-height:1.8;color:var(--ink-3)">
+      三视图按第一角投影：<br>
+      俯视图在主视图下方，<br>
+      左视图在主视图右方。<br><br>
+      仅支持 STL / OBJ，<br>
+      不支持网页抓取与 PDF。
+    </div>
+  </aside>
+</main>
+
+<input type="file" id="file" accept=".stl,.obj" hidden>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://fastly.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://fastly.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const INK = 0x171c1b;
+const PAPER = 0xfdfcf6;
+
+const canvas = document.getElementById('view');
+const stage = document.getElementById('stage');
+const metaEl = document.getElementById('meta');
+const hintEl = document.getElementById('hint');
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.setClearColor(PAPER, 1);
+renderer.setScissorTest(true);
+
+const scene = new THREE.Scene();
+const group = new THREE.Group();
+scene.add(group);
+
+scene.add(new THREE.AmbientLight(0xffffff, 1.6));
+const d1 = new THREE.DirectionalLight(0xffffff, 1.5); d1.position.set(3, 5, 4); scene.add(d1);
+const d2 = new THREE.DirectionalLight(0xffffff, 0.7); d2.position.set(-4, -2, -3); scene.add(d2);
+
+const edgeMat = new THREE.LineBasicMaterial({ color: 0x0d1211 });
+const fillMat = new THREE.MeshStandardMaterial({ color: 0xd8dad2, metalness: 0.05, roughness: 0.85, side: THREE.DoubleSide });
+
+let modelCenter = new THREE.Vector3();
+let modelRadius = 1;
+let hasModel = false;
+
+const camFront = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 1000);
+const camTop = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 1000);
+const camLeft = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 1000);
+const camFree = new THREE.PerspectiveCamera(35, 1, 0.01, 5000);
+
+const controls = new OrbitControls(camFree, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+
+/* ---------- 载入 ---------- */
+function clearModel(){
+  while (group.children.length){
+    const c = group.children.pop();
+    c.geometry && c.geometry.dispose();
+  }
+  hasModel = false;
+  hintEl.style.display = 'block';
+  metaEl.textContent = '还没有导入';
+}
+
+function addGeometry(geo, name, sizeKB){
+  geo.computeBoundingBox();
+  const box = geo.boundingBox;
+  const center = box.getCenter(new THREE.Vector3());
+  geo.translate(-center.x, -center.y, -center.z);
+  geo.computeVertexNormals();
+
+  geo.computeBoundingBox();
+  const b = geo.boundingBox;
+  const size = b.getSize(new THREE.Vector3());
+  modelCenter.set(0, 0, 0);
+  modelRadius = Math.max(size.x, size.y, size.z) * 0.5;
+
+  const mesh = new THREE.Mesh(geo, fillMat);
+  mesh.name = 'solid';
+  group.add(mesh);
+
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 24), edgeMat);
+  edges.name = 'edges';
+  group.add(edges);
+
+  hasModel = true;
+  hintEl.style.display = 'none';
+
+  const f = (v) => v.toFixed(2);
+  metaEl.textContent =
+    '文件：' + name + '\n' +
+    '大小：' + sizeKB + ' KB\n' +
+    '尺寸：' + f(size.x) + ' × ' + f(size.z) + ' × ' + f(size.y) + '\n' +
+    '（长 × 宽 × 高，单位随模型）';
+  applyToggles();
+  fitCameras();
+}
+
+function loadFile(file){
+  const name = file.name || 'model';
+  const ext = name.split('.').pop().toLowerCase();
+  const reader = new FileReader();
+
+  reader.onload = () => {
+    try {
+      let geo = null;
+      if (ext === 'stl'){
+        geo = new STLLoader().parse(reader.result);
+      } else if (ext === 'obj'){
+        const obj = new OBJLoader().parse(typeof reader.result === 'string' ? reader.result : new TextDecoder().decode(reader.result));
+        const geos = [];
+        obj.traverse(o => { if (o.isMesh && o.geometry) geos.push(o.geometry.clone()); });
+        if (!geos.length) throw new Error('OBJ 里没有网格');
+        geo = mergeGeometries(geos);
+      } else {
+        throw new Error('只支持 .stl / .obj');
+      }
+      clearModel();
+      addGeometry(geo, name, Math.round(file.size / 1024));
+    } catch (err){
+      metaEl.textContent = '读取失败：' + err.message;
+    }
+  };
+
+  if (ext === 'obj') reader.readAsText(file);
+  else reader.readAsArrayBuffer(file);
+}
+
+/* 简易合并（不引入 BufferGeometryUtils，减少依赖） */
+function mergeGeometries(geos){
+  let total = 0;
+  const list = geos.map(g => { const n = g.index ? g.toNonIndexed() : g; total += n.attributes.position.count; return n; });
+  const pos = new Float32Array(total * 3);
+  let off = 0;
+  for (const g of list){
+    const a = g.attributes.position.array;
+    pos.set(a, off);
+    off += a.length;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  return out;
+}
+
+/* ---------- 相机 ---------- */
+function fitCameras(){
+  const aspect = 1;
+  const R = Math.max(0.5, modelRadius) * 1.15;
+  const dist = Math.max(2, modelRadius * 6);
+
+  function fitOrtho(cam, dir, up){
+    cam.up.copy(up);
+    cam.position.copy(dir).multiplyScalar(dist);
+    cam.lookAt(0, 0, 0);
+    cam.left = -R; cam.right = R; cam.top = R; cam.bottom = -R;
+    cam.near = 0.01; cam.far = dist * 4;
+    cam.updateProjectionMatrix();
+  }
+
+  fitOrtho(camFront, new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0));
+  fitOrtho(camTop, new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1));
+  fitOrtho(camLeft, new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0));
+
+  const ang = Number(document.getElementById('freeAngle').value) * Math.PI / 180;
+  camFree.position.set(Math.cos(ang) * dist * 0.8, dist * 0.55, Math.sin(ang) * dist * 0.8);
+  camFree.lookAt(0, 0, 0);
+  controls.target.set(0, 0, 0);
+  controls.update();
+}
+
+/* ---------- 渲染四宫格 ---------- */
+function resize(){
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false);
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  camFree.aspect = (w / 2) / (h / 2);
+  camFree.updateProjectionMatrix();
+}
+
+function renderAll(){
+
+  const w = stage.clientWidth, h = stage.clientHeight;
+  const hw = Math.floor(w / 2), hh = Math.floor(h / 2);
+
+  renderer.setScissorTest(false);
+  renderer.clear();
+  renderer.setScissorTest(true);
+
+  const cells = [
+    { cam: camFront, x: 0, y: hh },
+    { cam: camTop, x: 0, y: 0 },
+    { cam: camLeft, x: hw, y: hh },
+    { cam: camFree, x: hw, y: 0 }
+  ];
+
+  // 每个格子的相机宽高比
+  for (const c of cells){
+    if (c.cam.isPerspectiveCamera){
+      c.cam.aspect = hw / hh;
+      c.cam.updateProjectionMatrix();
+    }
+  }
+
+  for (const c of cells){
+    renderer.setViewport(c.x, c.y, hw, hh);
+    renderer.setScissor(c.x, c.y, hw, hh);
+    renderer.render(scene, c.cam);
+  }
+}
+
+function render(){
+  requestAnimationFrame(render);
+  controls.update();
+  renderAll();
+}
+
+/* ---------- 交互 ---------- */
+document.getElementById('open').addEventListener('click', () => document.getElementById('file').click());
+document.getElementById('file').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0];
+  if (f) loadFile(f);
+  e.target.value = '';
+});
+
+const drop = document.getElementById('drop');
+stage.addEventListener('dragover', e => { e.preventDefault(); stage.style.outline = '2px dashed #3f5ad1'; });
+stage.addEventListener('dragleave', () => { stage.style.outline = ''; });
+stage.addEventListener('drop', e => {
+  e.preventDefault();
+  stage.style.outline = '';
+  const f = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) loadFile(f);
+});
+
+document.getElementById('clear').addEventListener('click', clearModel);
+
+function applyToggles(){
+  const edges = document.getElementById('showEdges').checked;
+  const fill = document.getElementById('showFill').checked;
+  const lw = Number(document.getElementById('edgeW').value);
+  group.traverse(o => {
+    if (o.name === 'edges'){ o.visible = edges; o.material.linewidth = lw; }
+    if (o.name === 'solid'){ o.visible = fill; }
+  });
+}
+['showEdges', 'showFill', 'edgeW'].forEach(id => {
+  document.getElementById(id).addEventListener('input', applyToggles);
+});
+
+document.getElementById('freeAngle').addEventListener('input', () => {
+  if (!hasModel) return;
+  const dist = camFree.position.length();
+  const ang = Number(document.getElementById('freeAngle').value) * Math.PI / 180;
+  camFree.position.set(Math.cos(ang) * dist * 0.8, dist * 0.55, Math.sin(ang) * dist * 0.8);
+  camFree.lookAt(0, 0, 0);
+});
+
+/* 导出 PNG（当前四宫格整体） */
+document.getElementById('png').addEventListener('click', () => {
+  renderAll();
+  const url = canvas.toDataURL('image/png');
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'figura-views.png';
+  a.click();
+});
+
+/* 示例模型：台阶体 */
+document.getElementById('demo').addEventListener('click', () => {
+  clearModel();
+  const w = 2, h = 1.2, d = 1.4;
+  const shapes = [];
+  const g1 = new THREE.BoxGeometry(w, h * 0.5, d);
+  g1.translate(0, -h * 0.25, 0);
+  shapes.push(g1.toNonIndexed());
+  const g2 = new THREE.BoxGeometry(w * 0.55, h * 0.5, d);
+  g2.translate(-w * 0.225, h * 0.25, 0);
+  shapes.push(g2.toNonIndexed());
+  const merged = mergeGeometries(shapes);
+  merged.computeVertexNormals();
+  addGeometry(merged, '示例：台阶体', 0);
+});
+
+/* 演示模式：?demo=1 自动载入示例（供截图测试） */
+if (new URLSearchParams(location.search).get('demo') === '1'){
+  document.getElementById('demo').click();
+}
+
+window.addEventListener('resize', resize);
+resize();
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+# 系统
+Thumbs.db
+.DS_Store
+desktop.ini
+
+# 截图与临时文件
+_shot*.png
+_*.py
+
+# 编辑器
+.vscode/
+.idea/
