@@ -13,3 +13,6 @@ _*.py
 
 # 编译产物
 launcher/Figura.exe
+index.offline.html
+_t.html
+_off*.png

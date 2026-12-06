@@ -14,7 +14,7 @@ if not exist "%CSC%" (
 "%CSC%" /nologo /target:winexe /optimize+ ^
   /out:Figura.exe ^
   /win32icon:app.ico ^
-  /resource:..\index.html,Figura.page.html ^
+  /resource:..\index.offline.html,Figura.page.html ^
   /r:System.Windows.Forms.dll /r:System.dll ^
   Launcher.cs
 
