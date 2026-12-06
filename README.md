@@ -183,7 +183,31 @@ https://<你的用户名>.github.io/Figura/
 
 ---
 
-## 七、路线
+## 七、桌面版（Figura.exe）
+
+`launcher/` 里带一个 33 KB 的启动器，把页面嵌进 exe：
+
+- 双击 `Figura.exe` → 自动解出页面 → 用默认浏览器打开
+- 页面内嵌在 exe 里，**不用带其他文件**
+- 首次仍需要联网（three.js 从 CDN 加载）
+
+### 自己编译
+
+```
+cd launcher
+build.bat
+```
+
+需要 .NET Framework 4.x 自带的 `csc.exe`（Windows 通常已带）。
+
+### 说明
+
+这是浏览器壳，不是独立渲染引擎——打开后仍然是同一个网页，
+只是省去「找到 index.html 再双击」这一步。
+
+---
+
+## 八、路线
 
 - **v0.1**（当前）：导入 STL/OBJ，四视图，导出 PNG
 - v0.2：隐藏线（被挡轮廓画虚线）
@@ -192,6 +216,6 @@ https://<你的用户名>.github.io/Figura/
 
 ---
 
-## 八、许可
+## 九、许可
 
 MIT，见 [LICENSE](LICENSE)。

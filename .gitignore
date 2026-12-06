@@ -10,3 +10,6 @@ _*.py
 # 编辑器
 .vscode/
 .idea/
+
+# 编译产物
+launcher/Figura.exe
