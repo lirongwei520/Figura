@@ -185,20 +185,24 @@ https://<你的用户名>.github.io/Figura/
 
 ## 七、桌面版（Figura.exe）
 
-`launcher/` 里带一个 33 KB 的启动器，把页面嵌进 exe：
+`launcher/` 里带一个启动器，把**整个离线页面**嵌进 exe：
 
 - 双击 `Figura.exe` → 自动解出页面 → 用默认浏览器打开
-- 页面内嵌在 exe 里，**不用带其他文件**
-- 首次仍需要联网（three.js 从 CDN 加载）
+- exe 约 **1.3 MB**，页面与 three.js 全在里面
+- **完全离线**：不联网也能导入模型、看四视图、导出 PNG
 
 ### 自己编译
 
 ```
+python build_offline.py
 cd launcher
 build.bat
 ```
 
-需要 .NET Framework 4.x 自带的 `csc.exe`（Windows 通常已带）。
+- `build_offline.py`：把 three.js 内联进页面，生成 `index.offline.html`
+- `build.bat`：用 `csc.exe` 编译 exe，内嵌上面那个文件
+
+需要 Python 与 .NET Framework 4.x 自带的 `csc.exe`（Windows 通常已带）。
 
 ### 说明
 
